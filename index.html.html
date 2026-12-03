@@ -574,6 +574,23 @@ async function tryLogin(){
 document.getElementById("lgo").onclick=tryLogin;
 document.getElementById("lpw").onkeydown=function(e){if(e.key==="Enter")tryLogin()};
 document.getElementById("lpw").focus();
+/* ===== ดึงข้อมูลอัตโนมัติ ===== */
+var pulling=false,_pull=pull;
+pull=function(){
+  if(pulling)return;
+  pulling=true;
+  _pull();
+  setTimeout(function(){pulling=false},4000);
+};
+
+function canPull(){
+  var a=document.activeElement;
+  var typing=a&&a.matches&&a.matches("input,textarea,select");
+  return !document.hidden && !pend && !typing && !document.getElementById("lock");
+}
+
+document.addEventListener("visibilitychange",function(){ if(canPull()) pull(); });
+setInterval(function(){ if(canPull()) pull(); },5000);
 </script>
 </body>
 </html>
