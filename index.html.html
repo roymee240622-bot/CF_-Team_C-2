@@ -158,6 +158,8 @@ var KEY="bankconfirm-v1",data=[],filter=-1,query="";
 var LABEL=["ยังไม่ส่งลูกค้า","รอลูกค้าส่งกลับ","รอส่งออกภายนอก","รอภายนอกตอบกลับ","เสร็จสิ้น"];
 var API="https://script.google.com/macros/s/AKfycbxQUOSI_c78KePuM_0fgl5eyHVAgRJE-A6flcGJUJfhDzHKL2acyJUi0qnfp5q28G6RLA/exec";
 var _t,pend=null,synced={},pullSeq=0,pullAbort=null,_pt;
+var pullBusy=false,pullAt=0,pushing=0,lastPushEnd=0;
+var POLL_MS=5000;
 function hasAPI(){return /^https:\/\/script\.google\.com\/.+\/exec$/.test(API)}
 
 /* ===== รหัสผ่าน + เข้ารหัสข้อมูลในเครื่อง ===== */
@@ -211,7 +213,7 @@ function load(){data=CACHE[KEY]||[]}
 function getTok(){return PW}
 function badTok(k){alert("รหัสผ่านไม่ตรงกับเซิร์ฟเวอร์ (อาจมีการเปลี่ยนรหัส) กรุณาเข้าสู่ระบบใหม่");location.reload()}
 function maskAcc(s){var d=String(s).replace(/\D/g,"");return d.length>4?"xxxx"+d.slice(-4):s}
-function scrub(arr){arr.forEach(function(c){c.banks.forEach(function(b){b.bank=(b.bank||"").replace(/\(([^)]*)\)\s*$/,function(m,x){return"("+maskAcc(x)+")"})})});return arr}
+function scrub(arr){arr.forEach(function(c){c.banks.forEach(function(b){delete b.cid;b.bank=(b.bank||"").replace(/\(([^)]*)\)\s*$/,function(m,x){return"("+maskAcc(x)+")"})})});return arr}
 
 /* ===== ซิงก์ Google Sheet ===== */
 function save(){
@@ -223,26 +225,36 @@ function save(){
 function push(k,d){
   var tok=getTok();
   if(!hasAPI()||!synced[k]||!tok)return;
+  pushing++;
+  function done(){pushing=Math.max(0,pushing-1);lastPushEnd=Date.now()}
   fetch(API,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},
     body:JSON.stringify({token:tok,action:"set",key:k,data:d})})
   .then(function(r){return r.json()})
-  .then(function(r){if(r&&r.error==="unauthorized")badTok(k)})
-  .catch(function(){say("บันทึกขึ้น Google Sheet ไม่สำเร็จ")});
+  .then(function(r){done();if(r&&r.error==="unauthorized")badTok(k)})
+  .catch(function(){done();say("บันทึกขึ้น Google Sheet ไม่สำเร็จ")});
 }
-function pull(){
-  var k=KEY,seq=++pullSeq;
-  if(pullAbort)pullAbort.abort();
+/* force=true : ใช้ตอนเข้าระบบ/เปลี่ยนเดือน (ยกเลิกคำขอเก่าแล้วดึงใหม่ทันที)
+   force=false: ใช้ตอนดึงอัตโนมัติ (ถ้ารอบก่อนยังไม่เสร็จจะข้าม ไม่ซ้อนกัน) */
+function pull(force){
+  var k=KEY;
   if(!hasAPI()){synced[k]=true;return}
+  if(pullBusy&&!force&&Date.now()-pullAt<15000)return;
   var tok=getTok();
   if(!tok){say("ยังไม่ได้เข้าสู่ระบบ");return}
+  var seq=++pullSeq;
+  if(pullAbort)pullAbort.abort();
   pullAbort=window.AbortController?new AbortController():null;
+  pullBusy=true;pullAt=Date.now();
   var opt={method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({token:tok,action:"get",key:k})};
   if(pullAbort)opt.signal=pullAbort.signal;
   fetch(API,opt)
   .then(function(r){return r.json()})
   .then(function(d){
     if(seq!==pullSeq||k!==KEY)return;
+    pullBusy=false;
     if(!Array.isArray(d)){if(d&&d.error==="unauthorized")badTok(k);else say("ดึงข้อมูลจากชีตไม่สำเร็จ");return}
+    /* ถ้าหลังเริ่มดึง ผู้ใช้เพิ่งแก้/กำลังส่งข้อมูลอยู่ ข้อมูลที่ได้อาจเก่ากว่า ให้ทิ้งแล้วรอรอบหน้า */
+    if(synced[k]&&(pend||pushing>0))return;
     scrub(d);
     if(d.length){
       var ln={};
@@ -257,10 +269,18 @@ function pull(){
     synced[k]=true;
   })
   .catch(function(err){
+    if(seq===pullSeq)pullBusy=false;
     if(err&&err.name==="AbortError")return;
     if(seq===pullSeq)say("ดึงข้อมูลจาก Google Sheet ไม่สำเร็จ (ยังไม่ส่งขึ้นชีต เพื่อกันเขียนทับ)");
   });
 }
+/* เงื่อนไขที่ปลอดภัยพอจะดึงอัตโนมัติ */
+function canPull(){
+  var a=document.activeElement;
+  var typing=a&&a.matches&&a.matches("input,textarea,select");
+  return !document.hidden&&!pend&&pushing===0&&Date.now()-lastPushEnd>1500&&!typing&&!document.getElementById("lock");
+}
+function autoPull(){if(canPull())pull(false)}
 
 /* ===== ตัวแอป ===== */
 function uid(){return Math.random().toString(36).slice(2,9)}
@@ -282,10 +302,10 @@ function late(b){var s=status(b),d=s==1?days(b.sentCust):s==3?days(b.sentExt):0;
 function newBank(name,type){return{id:uid(),bank:name||"",type:type||"",sentCust:"",backCust:"",sentExt:"",backExt:""}}
 var OPT={"สหกรณ์":["เงินฝาก","เงินให้กู้ยืม","เงินกู้ยืม","เงินลงทุน","เงินรับฝาก"],"เงินลงทุน":["เงินฝาก","เงินกู้ยืม","เงินลงทุน"]};
 var panelOpen=false;
-function setHtml(b){
+function setHtml(b,cid){
   if(!OPT[b.type])return '<span class="type">—</span>';
   var tk=b.tk||{},pick=OPT[b.type].filter(function(o){return tk[o]})[0];
-  return OPT[b.type].map(function(o){return '<label class="ck"><input type="checkbox" data-c="'+b.cid+'" data-b="'+b.id+'" data-o="'+esc(o)+'"'+(o===pick?' checked':'')+'> '+o+'</label>'}).join("");
+  return OPT[b.type].map(function(o){return '<label class="ck"><input type="checkbox" data-c="'+cid+'" data-b="'+b.id+'" data-o="'+esc(o)+'"'+(o===pick?' checked':'')+'> '+o+'</label>'}).join("");
 }
 function renderPanel(total){
   var p=document.getElementById("panel");
@@ -295,8 +315,8 @@ function renderPanel(total){
     h+='<div class="cust"><div class="ch"><h2>'+esc(c.name)+'</h2><small>'+c.banks.length+' รายการ</small></div>';
     if(c.banks.length){
       h+='<div class="scroll"><table><tr><th class="no">ลำดับ</th><th>ชื่อหน่วยงาน</th><th>ประเภทไฟล์</th><th>รายการที่ขอยืนยัน</th></tr>';
-      sorted(c.banks).forEach(function(b,n){b.cid=c.id;
-        h+='<tr><td class="no">'+(n+1)+'</td><td>'+esc(b.bank)+'</td><td>'+esc(b.type||"-")+'</td><td>'+setHtml(b)+'</td></tr>'});
+      sorted(c.banks).forEach(function(b,n){
+        h+='<tr><td class="no">'+(n+1)+'</td><td>'+esc(b.bank)+'</td><td>'+esc(b.type||"-")+'</td><td>'+setHtml(b,c.id)+'</td></tr>'});
       h+='</table></div>';
     }else h+='<div class="empty">ยังไม่มีรายการ</div>';
     h+='</div>';
@@ -531,6 +551,7 @@ function goPer(m,y){
   if(m===per.m&&y===per.y)return;
   if(pend){clearTimeout(_t);push(pend.k,pend.d);pend=null}
   ++pullSeq;if(pullAbort)pullAbort.abort();
+  pullBusy=false;
   per.m=m;per.y=y;
   try{localStorage.setItem(PKEY,JSON.stringify(per))}catch(e){}
   showPer();
@@ -539,7 +560,7 @@ function goPer(m,y){
   document.getElementById("q").value="";
   panelOpen=false;
   load();render();
-  clearTimeout(_pt);_pt=setTimeout(pull,350);
+  clearTimeout(_pt);_pt=setTimeout(function(){pull(true)},350);
 }
 document.getElementById("pm").onclick=function(){movePer(-1)};
 document.getElementById("pn").onclick=function(){movePer(1)};
@@ -551,7 +572,12 @@ function start(){
   load();
   data.forEach(function(c){c.banks.forEach(function(b){if(b.type=="ธนาคาร")b.bank=b.bank.replace(/\s*\((?!มหาชน)[^)]*\)\s*$/,"")})});
   scrub(data);
-  save();render();pull();
+  save();render();pull(true);
+  /* ดึงอัตโนมัติ: ตอนกลับมาที่แท็บ/หน้าต่าง + ทุก POLL_MS */
+  document.addEventListener("visibilitychange",autoPull);
+  window.addEventListener("focus",autoPull);
+  window.addEventListener("online",autoPull);
+  setInterval(autoPull,POLL_MS);
 }
 var tries=0;
 async function tryLogin(){
@@ -574,23 +600,6 @@ async function tryLogin(){
 document.getElementById("lgo").onclick=tryLogin;
 document.getElementById("lpw").onkeydown=function(e){if(e.key==="Enter")tryLogin()};
 document.getElementById("lpw").focus();
-/* ===== ดึงข้อมูลอัตโนมัติ ===== */
-var pulling=false,_pull=pull;
-pull=function(){
-  if(pulling)return;
-  pulling=true;
-  _pull();
-  setTimeout(function(){pulling=false},4000);
-};
-
-function canPull(){
-  var a=document.activeElement;
-  var typing=a&&a.matches&&a.matches("input,textarea,select");
-  return !document.hidden && !pend && !typing && !document.getElementById("lock");
-}
-
-document.addEventListener("visibilitychange",function(){ if(canPull()) pull(); });
-setInterval(function(){ if(canPull()) pull(); },5000);
 </script>
 </body>
 </html>
