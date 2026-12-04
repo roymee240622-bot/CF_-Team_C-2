@@ -126,6 +126,8 @@ tr:hover>td.no,tr:hover>td:nth-child(2){background:color-mix(in srgb,var(--acb) 
 #lock input{width:100%;margin-bottom:10px;background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:10px 12px}
 #lock button{width:100%}
 #lock p{color:var(--rd);font-size:13px;min-height:20px;margin:10px 0 0}
+.ts{font:inherit;font-size:13px;color:var(--tx);background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:3px 6px;cursor:pointer}
+.ts:hover{border-color:var(--ac)}
 </style>
 </head>
 <body>
@@ -302,6 +304,10 @@ function late(b){var s=status(b),d=s==1?days(b.sentCust):s==3?days(b.sentExt):0;
 function newBank(name,type){return{id:uid(),bank:name||"",type:type||"",sentCust:"",backCust:"",sentExt:"",backExt:""}}
 var OPT={"สหกรณ์":["เงินฝาก","เงินให้กู้ยืม","เงินกู้ยืม","เงินลงทุน","เงินรับฝาก"],"เงินลงทุน":["เงินฝาก","เงินกู้ยืม","เงินลงทุน"]};
 var panelOpen=false;
+function typeSel(b,extra){
+  return '<select class="ts" '+extra+'><option value="">— เลือกประเภท —</option>'+
+    ["ธนาคาร","สหกรณ์","เงินลงทุน"].map(function(t){return '<option'+(b.type===t?' selected':'')+'>'+t+'</option>'}).join("")+'</select>';
+}
 function setHtml(b,cid){
   if(!OPT[b.type])return '<span class="type">—</span>';
   var tk=b.tk||{},pick=OPT[b.type].filter(function(o){return tk[o]})[0];
@@ -316,7 +322,7 @@ function renderPanel(total){
     if(c.banks.length){
       h+='<div class="scroll"><table><tr><th class="no">ลำดับ</th><th>ชื่อหน่วยงาน</th><th>ประเภทไฟล์</th><th>รายการที่ขอยืนยัน</th></tr>';
       sorted(c.banks).forEach(function(b,n){
-        h+='<tr><td class="no">'+(n+1)+'</td><td>'+esc(b.bank)+'</td><td>'+esc(b.type||"-")+'</td><td>'+setHtml(b,c.id)+'</td></tr>'});
+        h+='<tr><td class="no">'+(n+1)+'</td><td>'+esc(b.bank)+'</td><td>'+typeSel(b,'data-c="'+c.id+'" data-b="'+b.id+'"')+'</td><td>'+setHtml(b,c.id)+'</td></tr>'});
       h+='</table></div>';
     }else h+='<div class="empty">ยังไม่มีรายการ</div>';
     h+='</div>';
@@ -344,7 +350,7 @@ function render(){
       out+='<div class="scroll"><table><tr><th class="no">ลำดับ</th><th>1. ชื่อหน่วยงาน / ประเภท</th><th>2. ส่งให้ลูกค้า</th><th>3. ลูกค้าส่งกลับ</th><th>4. ส่งออกภายนอก</th><th>5. ภายนอกส่งกลับ</th><th>หมายเหตุ</th><th>สถานะ</th><th></th></tr>';
       rows.forEach(function(b,n){
         var s=status(b),k='data-c="'+c.id+'" data-b="'+b.id+'"';
-        out+='<tr><td class="no">'+(n+1)+'</td><td class="bk"><textarea rows="1" placeholder="ชื่อธนาคาร" data-k="bank" '+k+'>'+esc(b.bank)+'</textarea>'+(b.type?'<span class="type">ประเภท: '+esc(b.type)+(picked(b)?' · '+esc(picked(b)):'')+'</span>':'')+'</td>';
+        out+='<tr><td class="no">'+(n+1)+'</td><td class="bk"><textarea rows="1" placeholder="ชื่อธนาคาร" data-k="bank" '+k+'>'+esc(b.bank)+'</textarea>'+'<span class="type">ประเภท: '+typeSel(b,'data-k="type" '+k)+(picked(b)?' · '+esc(picked(b)):'')+'</span></td>';
         ["sentCust","backCust","sentExt","backExt"].forEach(function(f){out+='<td><div class="dc"><span class="pw"><input type="text" class="dt" inputmode="numeric" maxlength="10" autocomplete="off" placeholder="dd/mm/yyyy" value="'+fmt(b[f])+'" data-k="'+f+'" '+k+'><input type="date" class="pk" tabindex="-1" aria-hidden="true" value="'+esc(b[f])+'"><button type="button" class="cal" data-a="cal" '+k+' title="เลือกจากปฏิทิน">'+CAL+'</button></span>'+tickBtn(b,f,k)+'</div></td>'});
         out+='<td class="nc"><textarea class="nt" rows="1" placeholder="หมายเหตุ" data-k="note" '+k+'>'+esc(b.note||"")+'</textarea></td>';
         out+='<td><span class="badge s'+s+'">'+LABEL[s]+'</span><span class="late">'+late(b)+'</span></td><td><button class="x" data-a="delbank" '+k+'>ลบ</button></td></tr>';
@@ -435,7 +441,13 @@ document.getElementById("newCust").onkeydown=function(e){if(e.key=="Enter")docum
 document.getElementById("q").oninput=function(e){query=e.target.value.trim();render()};
 document.getElementById("stats").onclick=function(e){var s=e.target.closest(".stat");if(!s)return;if(s.dataset.p){panelOpen=!panelOpen;render();return}if(s.dataset.f==null)return;panelOpen=false;filter=+s.dataset.f;render()};
 document.getElementById("panel").onchange=function(e){
-  var t=e.target;if(!t.dataset.o)return;var c=find(t.dataset.c),o=t.dataset.o,hit={},go=false;
+  var t=e.target;
+  if(t.classList.contains("ts")){
+    var cc=find(t.dataset.c);
+    cc.banks.forEach(function(b){if(b.id==t.dataset.b){b.type=t.value;b.tk={}}});
+    save();render();return;
+  }
+  if(!t.dataset.o)return;var c=find(t.dataset.c),o=t.dataset.o,hit={},go=false;
   c.banks.forEach(function(b){
     if(b.id==t.dataset.b)go=true;
     if(!go)return;
@@ -478,7 +490,7 @@ document.getElementById("list").onchange=function(e){
   if(!t.dataset.k)return;
   if(t.type=="date"&&t.value&&parseInt(t.value,10)<1900)return;
   var c=find(t.dataset.c);
-  var hb;c.banks.forEach(function(b){if(b.id==t.dataset.b){b[t.dataset.k]=t.value;hb=b}});
+  var hb;c.banks.forEach(function(b){if(b.id==t.dataset.b){b[t.dataset.k]=t.value;if(t.dataset.k=="type")b.tk={};hb=b}});
   save();
   if(t.type=="date"&&hb){liveUpdate(t,hb);return}
   render()};
