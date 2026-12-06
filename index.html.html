@@ -128,36 +128,51 @@ tr:hover>td.no,tr:hover>td:nth-child(2){background:color-mix(in srgb,var(--acb) 
 #lock p{color:var(--rd);font-size:13px;min-height:20px;margin:10px 0 0}
 .ts{font:inherit;font-size:13px;color:var(--tx);background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:3px 6px;cursor:pointer}
 .ts:hover{border-color:var(--ac)}
-/* ===== ย่อตารางให้พอดีหน้าจอ ===== */
+/* ===== ย่อตารางให้เล็กลง (กะทัดรัด) ===== */
 @media (min-width:641px){
-  .wrap{max-width:1560px;padding:24px 14px 60px}
-  table{min-width:1080px;width:100%}
-  th,td{padding:6px 5px}
-  th{font-size:11.5px}
+  body{font-size:13px}
+  .wrap{max-width:1560px;padding:18px 12px 48px}
+  h1{font-size:21px}
 
-  /* คอลัมน์ลำดับ + ชื่อ (sticky) */
-  th.no,td.no{width:42px;min-width:42px;max-width:42px}
-  th:nth-child(2),td:nth-child(2){left:42px}
-  td.bk{min-width:190px;max-width:230px}
-  td.bk textarea{font-size:14px;padding:4px 6px}
-  .type{font-size:11px}
-  .ts{font-size:12px;padding:2px 4px}
+  /* หัวการ์ดลูกค้า */
+  .ch{padding:9px 12px;gap:8px}
+  .ch h2{font-size:14.5px}
+  .ch small{font-size:11px;padding:1px 8px}
+  .ch button{padding:5px 10px;font-size:12.5px}
+
+  /* ตาราง */
+  table{min-width:900px;width:100%}
+  th,td{padding:4px 4px}
+  th{font-size:10.5px}
+
+  th.no,td.no{width:34px;min-width:34px;max-width:34px;font-size:12px}
+  th:nth-child(2),td:nth-child(2){left:34px}
+  td.bk{min-width:160px;max-width:200px}
+  td.bk textarea{font-size:12.5px;padding:2px 5px}
+  .type{font-size:10.5px}
+  .ts{font-size:11px;padding:1px 3px}
 
   /* ช่องวันที่ + ปุ่มติ๊ก */
-  .dc{gap:3px}
-  .pw{min-width:104px}
-  .pw .dt{padding:5px 22px 5px 7px;font-size:13px}
-  .cal{right:1px;padding:2px}
-  .cal svg{width:14px;height:14px}
-  button.tick{width:24px;height:24px}
-  button.tick svg{width:22px;height:22px}
+  .dc{gap:2px}
+  .pw{min-width:92px}
+  .pw .dt{padding:3px 20px 3px 6px;font-size:12px;border-radius:6px}
+  .cal{right:1px;padding:1px}
+  .cal svg{width:12px;height:12px}
+  button.tick{width:20px;height:20px}
+  button.tick svg{width:18px;height:18px}
 
   /* หมายเหตุ / สถานะ / ลบ */
-  td.nc{min-width:130px}
-  td.nc textarea{font-size:13px;padding:4px 6px}
-  .badge{font-size:12px;padding:2px 8px}
-  .late{font-size:11px}
-  button.x{padding:3px 6px;font-size:13px}
+  td.nc{min-width:110px}
+  td.nc textarea{font-size:12px;padding:3px 5px;min-height:28px}
+  .badge{font-size:11px;padding:1px 7px;gap:4px}
+  .badge::before{width:6px;height:6px}
+  .late{font-size:10px}
+  button.x{padding:2px 5px;font-size:12px}
+
+  /* การ์ดสรุปด้านบน */
+  .stat{padding:8px 10px}
+  .stat b{font-size:22px}
+  .stat span{font-size:11.5px}
 }
 </style>
 </head>
